@@ -1,0 +1,7 @@
+haystack-ai
+sentence-transformers>=4.1.0
+datasets>=2.6.1
+streamlit
+ollama
+pypdf
+ollama-haystack
