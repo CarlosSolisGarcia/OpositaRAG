@@ -5,3 +5,6 @@ streamlit
 ollama
 pypdf
 ollama-haystack
+qdrant-haystack
+accelerate
+transformers
