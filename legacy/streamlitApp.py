@@ -1,23 +1,33 @@
+import ollama
 import streamlit as st
 from pathlib import Path
 
 from haystack.document_stores.in_memory import InMemoryDocumentStore
 from haystack_integrations.document_stores.qdrant import QdrantDocumentStore
 
-from src.config import CONTEXT_DIR
-from src.extractive_qa_pipeline import build_extractive_qa_pipeline
-from src.indexing_pipeline import build_document_pipeline, build_document_pipeline_v2
-from src.retrieval_pipeline import build_retrieval_pipeline
+from legacy.config import CONTEXT_DIR
+from legacy.extractive_qa_pipeline import build_extractive_qa_pipeline
+from legacy.indexing_pipeline import build_document_pipeline, build_document_pipeline_v2
+from legacy.retrieval_pipeline import build_retrieval_pipeline
 
 ### Ollama Config
 # OLLAMA_MODEL = "deepseek-r1:8b"
 # OLLAMA_URL = "http://localhost:11434"
 
+# Setting up Streamlit session state
+if "document_store" not in st.session_state:
+    st.session_state.document_store = InMemoryDocumentStore()
+
+if "indexed" not in st.session_state:
+    st.session_state.indexed = False
+
+
+
 st.header("OpositaRAG")
 st.subheader("V0 - Consulta de PDFs")
 
 st.info("Inicializando Document Store e indexando documentos...")
-document_store = InMemoryDocumentStore()
+document_store = st.session_state.document_store
 # document_store = QdrantDocumentStore(
 #     path="./opositaDB",
 #     index="DocumentosLegales",
@@ -25,18 +35,36 @@ document_store = InMemoryDocumentStore()
 #     recreate_index=False
 # )
 
-pipeline = build_document_pipeline_v2(document_store)
+if "indexing_pipeline" not in st.session_state:
+    st.session_state.indexing_pipeline = build_document_pipeline_v2(document_store)
+
+pipeline = st.session_state.indexing_pipeline
 
 pdf_files = [str(p) for p in Path(CONTEXT_DIR).glob("*.pdf")]
-pipeline.run({"sources": pdf_files})
+
+if not st.session_state.indexed:
+    st.info("Indexing documents...")
+    pipeline.run({"sources": pdf_files})
+    st.session_state.indexed = True
+    st.success("Indexing completed.")
+
+else:
+    st.info("Using cached indexed documents.")
+
+
 
 choice = st.selectbox("Select operation mode:", ["QA Extraction", "Retrieval Augmented Generation (RAG)"])
+debug_mode = st.toggle("Debug mode", value=False)
 
-if choice[0]:
+
+if choice == "QA Extraction":
 
     query = st.text_area(label="Tu pregunta aquí")
 
-    extractive_qa_pipeline = build_extractive_qa_pipeline(document_store)
+    if "qa_pipeline" not in st.session_state:
+        st.session_state.qa_pipeline = build_extractive_qa_pipeline(st.session_state.document_store)
+    
+    extractive_qa_pipeline = st.session_state.qa_pipeline
 
     response = extractive_qa_pipeline.run(
         data={"embedder": {"text": query},
@@ -46,7 +74,7 @@ if choice[0]:
 
     st.write(response)
 
-elif choice[1]:
+elif choice == "Retrieval Augmented Generation (RAG)":
     user_prompt = st.text_area(
         label="Prompt de referencia",
         value="""
@@ -73,35 +101,37 @@ elif choice[1]:
         key="TemplatePrompt"
     )
 
-    model = st.selectbox("Modelo", ["llama3", "deepseek-r1:8b"])
+    models = ollama.list()
+    model_names = [m.model for m in models.models]
+    model = st.selectbox("Modelo", model_names)
 
     ### Calling the retrieval pipeline
     retrieval_pipeline = build_retrieval_pipeline(document_store, template_prompt=user_prompt, model=model)
 
     question = st.text_input(label="Escribe tu consulta:",key="UserQuery")
 
-    response = retrieval_pipeline.run({
-        "text_embedder": {"text": question},
-        "prompt_builder": {"question": question}},
-    include_outputs_from=["retriever", "prompt_builder", "llm"])
+    if question:
+        response = retrieval_pipeline.run({
+            "text_embedder": {"text": question},
+            "prompt_builder": {"question": question}},
+        include_outputs_from=["retriever", "prompt_builder", "llm"])
 
-    st.write(response.keys())
+        st.write(response.keys())
 
-    st.subheader("Retriever")
-    st.write(response["retriever"])
+        
+        if debug_mode:
+            st.subheader("Retrieved Documents")
 
-    st.subheader("PromptBuilder")
-    st.write(response["prompt_builder"])
+            docs = response["retriever"]["documents"]
 
-    st.subheader("Respuesta del modelo")
-    st.write(response["llm"])
-    # st.write(response["llm"]["replies"][0])
+            for i, d in enumerate(docs):
+                st.markdown(f"### Doc {i+1}")
+                st.write("Score", getattr(d, "score", None))
+                st.write("Meta:", d.meta)
+                st.text(d.content)
 
-    docs = response["retriever"]["documents"]
+            st.subheader("Prompt sent to LLM")
+            st.write(response["prompt_builder"])
 
-    # for i, d in enumerate(docs):
-    #     st.markdown(f"### Documento {i}")
-    #     st.write("Score:", d.score)
-    #     st.write("Meta:", d.meta)
-    #     st.markdown("**Contenido completo:**")
-    #     st.text(d.content)
+        st.subheader("Respuesta del modelo")
+        st.write(response["llm"])

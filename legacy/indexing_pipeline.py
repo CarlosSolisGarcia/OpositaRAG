@@ -5,7 +5,7 @@ from haystack.components.writers import DocumentWriter
 from haystack.components.embedders import SentenceTransformersDocumentEmbedder
 from haystack.document_stores.types import DuplicatePolicy
 
-from src.config import EMBEDDING_MODEL
+from legacy.config import EMBEDDING_MODEL
 
 
 def build_document_pipeline(document_store):

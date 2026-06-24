@@ -1,9 +1,11 @@
+### Legacy
+
 from haystack import Pipeline
 from haystack.components.retrievers.in_memory import InMemoryEmbeddingRetriever
 from haystack.components.readers import ExtractiveReader
 from haystack.components.embedders import SentenceTransformersTextEmbedder
 
-from src.config import EMBEDDING_MODEL
+from legacy.config import EMBEDDING_MODEL
 
 def build_extractive_qa_pipeline(document_store):
     pipeline = Pipeline()

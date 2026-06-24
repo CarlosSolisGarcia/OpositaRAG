@@ -5,7 +5,7 @@ from haystack.dataclasses import ChatMessage
 
 from haystack_integrations.components.generators.ollama import OllamaChatGenerator, OllamaGenerator
 
-from src.config import EMBEDDING_MODEL
+from legacy.config import EMBEDDING_MODEL
 from haystack import Pipeline
 
 def build_retrieval_pipeline(document_store, template_prompt, model):
